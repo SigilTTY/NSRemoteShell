@@ -17,6 +17,7 @@
 #import <netinet/tcp.h>
 #import <sys/socket.h>
 #import <netdb.h>
+#import <poll.h>
 
 #import <Foundation/Foundation.h>
 
@@ -136,6 +137,13 @@ LIBSSH2_BOUNDED_SHUTDOWN_STEP(libssh2_channel_free(CHANNEL)); \
  but that is a story for another day :p
  */
 #define LIBSSH2_CONTINUE_EAGAIN_WAIT 800
+
+/*
+ an SFTP upload or download fails once no byte has moved for this long
+ (or the operation timeout, if longer) - a server that stops answering
+ mid-transfer must not hold the event loop forever
+ */
+#define SFTP_TRANSFER_STALL_LIMIT 60.0
 
 /*
  defines the event loop handler class for NSRemoteShell

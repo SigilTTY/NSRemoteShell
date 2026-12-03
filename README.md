@@ -6,7 +6,9 @@
 > `main` has since been rewritten in Swift. SigilTTY additions include: raw
 > `Data` channel output (no lossy UTF-8 decode), TOFU host-key surface,
 > SFTP realpath, dead-link detection via keep-alive want-reply, session end
-> reasons, in-app SSH agent forwarding (`NSRemoteChannelAgentForward`), and
+> reasons, in-app SSH agent forwarding (`NSRemoteChannelAgentForward`), file
+> uploads and downloads over the SFTP subsystem instead of `scp` (works on
+> SFTP-only servers and bastion hosts), and
 > FIDO security-key authentication (webauthn-sk) backed by the patched
 > libssh2 from [SigilTTY/Libssh2Prebuild](https://github.com/SigilTTY/Libssh2Prebuild),
 > consumed as a URL binary target — no submodules or vendored binaries needed.
