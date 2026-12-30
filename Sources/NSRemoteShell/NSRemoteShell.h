@@ -6,6 +6,7 @@
 //
 
 #import <Foundation/Foundation.h>
+#import "NSRemoteShellSigner.h"
 #import <CoreGraphics/CoreGraphics.h>
 
 #import "NSRemoteFile.h"
@@ -114,6 +115,7 @@ typedef void (^NSRemoteShellConnectEventHandler)(NSRemoteShellConnectEvent *even
 
 @property (nonatomic, readonly, nullable, strong) NSString *resolvedRemoteIpAddress;
 @property (nonatomic, readonly, nullable, strong) NSString *remoteBanner;
+@property (atomic, readonly, nullable, copy) NSString *negotiatedKeyExchange;
 @property (nonatomic, readonly, nullable, strong) NSString *remoteFingerPrint;
 // OpenSSH-style "SHA256:" + unpadded base64 host-key fingerprint, matching
 // `ssh-keygen -l` output; used for known-host (TOFU) verification.
@@ -168,6 +170,12 @@ typedef void (^NSRemoteShellConnectEventHandler)(NSRemoteShellConnectEvent *even
             andPublicKey:(nullable NSString *)publicKey
            andPrivateKey:(NSString *)privateKey
              andPassword:(nullable NSString *)password;
+
+/// Pass a binary SSH public key. The signer runs synchronously on the
+/// session loop after server acceptance. Call this method off main.
+- (void)authenticateWith:(NSString *)username
+           publicKeyBlob:(NSData *)blob
+                  signer:(NSRemoteShellSigner)signer;
 
 #pragma mark security key (FIDO / webauthn-sk) authentication
 

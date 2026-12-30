@@ -17,6 +17,12 @@
 Remote shell using libssh2 with Objective-C. Thread safe implementation. Available as Swift Package.
 
 
+## External signing and hybrid key exchange
+
+The SigilTTY target supports macOS 14 and iOS 17. The initial handshake records `negotiatedKeyExchange`. The patched CSSH release prefers hybrid ML-KEM with classical fallback. For local development place the nested artifact at `LocalCSSH/CSSH.xcframework`. A clean checkout downloads the checksum-pinned release.
+
+Call `authenticate(with:publicKeyBlob:signer:)` off main after verifying the host key. Supply the binary SSH public key and sign the supplied message once. Return the inner signature payload only, or nil to cancel. The callback is synchronous on the session queue. Run `swift test --filter ExternalSignerTests` with a local OpenSSH 9.9+ sshd to exercise ML-KEM, traditional negotiation, cancellation and WebAuthn.
+
 ## Usage
 
 In our design, all operation is blocked, and is recommended to call in background thread.

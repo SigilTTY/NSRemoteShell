@@ -4,5 +4,6 @@ module NSRemoteShell {
     header "../NSRemoteForward.h"
     header "../NSLocalForward.h"
     header "../NSRemoteChannel.h"
+    module ExternalSigner { header "../NSRemoteShellSigner.h" export * }
     export *
 }

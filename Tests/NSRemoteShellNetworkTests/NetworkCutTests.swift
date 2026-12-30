@@ -34,7 +34,7 @@ final class NetworkCutTests: XCTestCase {
         private var upstreamFD: Int32 = -1
         private var listenFD: Int32 = -1
 
-        init() throws {
+        init(kex: String? = nil) throws {
             signal(SIGPIPE, SIG_IGN)
             work = URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("nsremoteshell-netcut-\(UUID().uuidString.prefix(8))")
@@ -65,6 +65,7 @@ final class NetworkCutTests: XCTestCase {
             let config = """
             Port \(sshdPort)
             ListenAddress 127.0.0.1
+            \(kex.map { "KexAlgorithms \($0)" } ?? "")
             HostKey \(hostKey)
             PidFile \(work.path)/sshd.pid
             AuthorizedKeysFile \(work.path)/authorized_keys

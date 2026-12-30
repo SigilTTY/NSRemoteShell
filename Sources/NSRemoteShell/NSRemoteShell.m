@@ -19,7 +19,27 @@
 
 #import "Constructor.h"
 
+typedef struct {
+    __unsafe_unretained NSRemoteShellSigner signer;
+    NSTimeInterval signingTime;
+} SignContext;
+
+static LIBSSH2_USERAUTH_PUBLICKEY_SIGN_FUNC(signWithProvider) {
+    SignContext *ctx = *abstract;
+    NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
+    NSData *payload = ctx->signer([NSData dataWithBytes:data length:data_len]);
+    ctx->signingTime += NSProcessInfo.processInfo.systemUptime - start;
+    if (!payload.length || payload.length > UINT32_MAX) return LIBSSH2_ERROR_DECRYPT;
+    // This session uses the default malloc/free allocator.
+    *sig = malloc(payload.length);
+    if (!*sig) return LIBSSH2_ERROR_ALLOC;
+    *sig_len = payload.length;
+    memcpy(*sig, payload.bytes, *sig_len);
+    return 0;
+}
+
 @interface NSRemoteShell ()
+@property (atomic, readwrite, nullable, copy) NSString *negotiatedKeyExchange;
 
 @property (nonatomic, readwrite, assign) BOOL destroyed;
 
@@ -192,7 +212,7 @@ static BOOL sigiltty_der_to_rs(const unsigned char *der, size_t derlen,
 // the session is built with libssh2_session_init_ex(0,0,0,…)).
 static LIBSSH2_USERAUTH_SK_SIGN_FUNC(sigiltty_sk_sign) {
     (void)session; (void)algorithm; (void)flags;
-    (void)application; (void)key_handle; (void)handle_len;
+    (void)application; (void)key_handle; (void)key_handle_len;
     if (!abstract || !*abstract) { return -1; }
     SigilttySKSignContext *ctx = (SigilttySKSignContext *)(*abstract);
     if (!ctx->provider) { return -1; }
@@ -503,6 +523,48 @@ continue; \
     }
     [self.associatedLoop explicitRequestHandle];
     MakeDispatchSemaphoreWaitWithTimeout(sem)
+}
+
+- (void)authenticateWith:(NSString *)username
+           publicKeyBlob:(NSData *)blob
+                  signer:(NSRemoteShellSigner)signer {
+    if (!username.length || !blob.length || !signer) return;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    __weak typeof(self) weakSelf = self;
+    @synchronized (self.requestInvokations) {
+        if (self.destroyed) return;
+        [self.requestInvokations addObject:[^{
+            [weakSelf unsafeAuthenticateWith:username publicKeyBlob:blob signer:signer];
+            dispatch_semaphore_signal(sem);
+        } copy]];
+    }
+    [self.associatedLoop explicitRequestHandle];
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+}
+
+- (void)unsafeAuthenticateWith:(NSString *)username
+                 publicKeyBlob:(NSData *)blob
+                        signer:(NSRemoteShellSigner)signer {
+    if (self.destroyed || self.authenticated || ![self unsafeValidateSession]) return;
+    LIBSSH2_SESSION *session = self.associatedSession;
+    SignContext ctx = { signer, 0 };
+    void *context = &ctx;
+    // Bound network waits separately from the system authorization sheet.
+    NSTimeInterval timeout = self.operationTimeout.doubleValue;
+    NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
+    int rc;
+    do {
+        rc = libssh2_userauth_publickey(session, username.UTF8String,
+                                        blob.bytes, blob.length, signWithProvider, &context);
+        if (rc != LIBSSH2_ERROR_EAGAIN) break;
+        if (timeout > 0 && NSProcessInfo.processInfo.systemUptime - start - ctx.signingTime >= timeout) {
+            libssh2_session_set_last_error(session, LIBSSH2_ERROR_TIMEOUT, "Public key authentication timed out");
+            break;
+        }
+        usleep(LIBSSH2_CONTINUE_EAGAIN_WAIT);
+    } while (!self.destroyed);
+    [self unsafeReadLastError];
+    self.authenticated = rc == 0;
 }
 
 - (void)authenticateWith:(NSString*)username andPublicKey:(NSString*)publicKey andPrivateKey:(NSString*)privateKey andPassword:(NSString*)password {
@@ -1011,6 +1073,7 @@ continue; \
         [self unsafeDisconnect];
         return;
     }
+    self.negotiatedKeyExchange = nil;
     self.associatedSession = constructorSession;
 
     // Install the recv hook before the handshake so every inbound byte
@@ -1060,6 +1123,9 @@ continue; \
         return;
     }
     
+    const char *kex = libssh2_session_methods(constructorSession, LIBSSH2_METHOD_KEX);
+    if (kex) self.negotiatedKeyExchange = [NSString stringWithUTF8String:kex];
+
     do {
         const char *banner = libssh2_session_banner_get(constructorSession);
         if (banner) {
