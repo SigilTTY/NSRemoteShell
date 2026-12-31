@@ -7,6 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "NSRemoteShellSigner.h"
+#import "NSRemoteShellHostKeyPreference.h"
 #import <CoreGraphics/CoreGraphics.h>
 
 #import "NSRemoteFile.h"
@@ -116,6 +117,9 @@ typedef void (^NSRemoteShellConnectEventHandler)(NSRemoteShellConnectEvent *even
 @property (nonatomic, readonly, nullable, strong) NSString *resolvedRemoteIpAddress;
 @property (nonatomic, readonly, nullable, strong) NSString *remoteBanner;
 @property (atomic, readonly, nullable, copy) NSString *negotiatedKeyExchange;
+@property (atomic, readonly, nullable, copy) NSString *negotiatedHostKeyAlgorithm;
+/// Set before requestConnectAndWait. Applies to subsequent handshakes until reset.
+@property (atomic) NSRemoteShellHostKeyPreference hostKeyPreference;
 @property (nonatomic, readonly, nullable, strong) NSString *remoteFingerPrint;
 // OpenSSH-style "SHA256:" + unpadded base64 host-key fingerprint, matching
 // `ssh-keygen -l` output; used for known-host (TOFU) verification.

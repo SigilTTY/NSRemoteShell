@@ -34,16 +34,17 @@ final class NetworkCutTests: XCTestCase {
         private var upstreamFD: Int32 = -1
         private var listenFD: Int32 = -1
 
-        init(kex: String? = nil) throws {
+        init(kex: String? = nil, additionalHostKeys: [String] = []) throws {
             signal(SIGPIPE, SIG_IGN)
             work = URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("nsremoteshell-netcut-\(UUID().uuidString.prefix(8))")
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
 
-            func keygen(_ path: String) throws {
+            func keygen(_ path: String, type: String = "rsa") throws {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
-                p.arguments = ["-q", "-t", "rsa", "-b", "2048", "-m", "PEM", "-N", "", "-f", path]
+                let options = type == "rsa" ? ["-b", "2048", "-m", "PEM"] : []
+                p.arguments = ["-q", "-t", type] + options + ["-N", "", "-f", path]
                 p.standardOutput = FileHandle.nullDevice
                 p.standardError = FileHandle.nullDevice
                 try p.run()
@@ -51,6 +52,11 @@ final class NetworkCutTests: XCTestCase {
             }
             let hostKey = work.appendingPathComponent("host_rsa").path
             let clientKey = work.appendingPathComponent("client_rsa").path
+            let extraKeys = try additionalHostKeys.map { [work] type in
+                let path = work.appendingPathComponent("host_\(type)").path
+                try keygen(path, type: type)
+                return "HostKey \(path)"
+            }
             try keygen(hostKey)
             try keygen(clientKey)
             clientPub = try String(contentsOfFile: clientKey + ".pub", encoding: .utf8)
@@ -67,6 +73,7 @@ final class NetworkCutTests: XCTestCase {
             ListenAddress 127.0.0.1
             \(kex.map { "KexAlgorithms \($0)" } ?? "")
             HostKey \(hostKey)
+            \(extraKeys.joined(separator: "\n"))
             PidFile \(work.path)/sshd.pid
             AuthorizedKeysFile \(work.path)/authorized_keys
             PasswordAuthentication no

@@ -4,6 +4,7 @@ module NSRemoteShell {
     header "../NSRemoteForward.h"
     header "../NSLocalForward.h"
     header "../NSRemoteChannel.h"
+    module HostKeyPreference { header "../NSRemoteShellHostKeyPreference.h" export * }
     module ExternalSigner { header "../NSRemoteShellSigner.h" export * }
     export *
 }

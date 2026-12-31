@@ -38,7 +38,31 @@ static LIBSSH2_USERAUTH_PUBLICKEY_SIGN_FUNC(signWithProvider) {
     return 0;
 }
 
+// Move only the plain Ed25519 entry behind plain ECDSA. Keep the linked
+// library's certificate order and supported algorithm set intact.
+static void preferECDSAHostKey(LIBSSH2_SESSION *session) {
+    const char **methods = NULL;
+    int count = libssh2_session_supported_algs(session, LIBSSH2_METHOD_HOSTKEY, &methods);
+    if (count < 0) return;
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:count];
+    for (int i = 0; i < count; i++) {
+        [names addObject:[NSString stringWithUTF8String:methods[i]]];
+    }
+    libssh2_free(session, (void *)methods);
+    NSUInteger ed = [names indexOfObject:@"ssh-ed25519"];
+    NSUInteger lastECDSA = [names indexOfObjectWithOptions:NSEnumerationReverse
+                                    passingTest:^BOOL(NSString *name, NSUInteger idx, BOOL *stop) {
+        return [name hasPrefix:@"ecdsa-sha2-nistp"] && ![name containsString:@"-cert-"];
+    }];
+    if (lastECDSA == NSNotFound || ed >= lastECDSA) return;
+    [names removeObjectAtIndex:ed];
+    [names insertObject:@"ssh-ed25519" atIndex:lastECDSA];
+    libssh2_session_method_pref(session, LIBSSH2_METHOD_HOSTKEY,
+                               [names componentsJoinedByString:@","].UTF8String);
+}
+
 @interface NSRemoteShell ()
+@property (atomic, readwrite, nullable, copy) NSString *negotiatedHostKeyAlgorithm;
 @property (atomic, readwrite, nullable, copy) NSString *negotiatedKeyExchange;
 
 @property (nonatomic, readwrite, assign) BOOL destroyed;
@@ -1075,6 +1099,9 @@ continue; \
     }
     self.negotiatedKeyExchange = nil;
     self.associatedSession = constructorSession;
+    if (self.hostKeyPreference == NSRemoteShellHostKeyPreferencePreferECDSA) {
+        preferECDSAHostKey(constructorSession);
+    }
 
     // Install the recv hook before the handshake so every inbound byte
     // (handshake included) stamps lastServerDataTimestamp.
@@ -1123,6 +1150,8 @@ continue; \
         return;
     }
     
+    const char *hostKey = libssh2_session_methods(constructorSession, LIBSSH2_METHOD_HOSTKEY);
+    if (hostKey) self.negotiatedHostKeyAlgorithm = [NSString stringWithUTF8String:hostKey];
     const char *kex = libssh2_session_methods(constructorSession, LIBSSH2_METHOD_KEX);
     if (kex) self.negotiatedKeyExchange = [NSString stringWithUTF8String:kex];
 
@@ -1200,6 +1229,7 @@ continue; \
     self.remoteBanner = NULL;
     self.remoteFingerPrint = NULL;
     self.remoteFingerprintSHA256 = NULL;
+    self.negotiatedHostKeyAlgorithm = nil;
     self.serverAuthMethods = NULL;
     self.keyboardInteractivePassword = NULL;
     

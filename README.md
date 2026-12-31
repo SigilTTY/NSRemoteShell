@@ -23,6 +23,10 @@ The SigilTTY target supports macOS 14 and iOS 17. The initial handshake records 
 
 Call `authenticate(with:publicKeyBlob:signer:)` off main after verifying the host key. Supply the binary SSH public key and sign the supplied message once. Return the inner signature payload only, or nil to cancel. The callback is synchronous on the session queue. Run `swift test --filter ExternalSignerTests` with a local OpenSSH 9.9+ sshd to exercise ML-KEM, traditional negotiation, cancellation and WebAuthn.
 
+## Host key preference
+
+Read `negotiatedHostKeyAlgorithm` after the handshake. For an existing ECDSA pin, set `hostKeyPreference = .preferECDSA` before connecting to move plain Ed25519 behind plain ECDSA. Set it back to `.default` to restore the library order. Always verify `remoteFingerprintSHA256` on the connection you authenticate. Run `swift test --filter HostKeyPreferenceTests` against a disposable local sshd.
+
 ## Usage
 
 In our design, all operation is blocked, and is recommended to call in background thread.
